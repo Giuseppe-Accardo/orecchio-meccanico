@@ -1,0 +1,19 @@
+ESC-50
+======
+
+Nothing from ESC-50 is included in this app: no audio and no annotations. The dataset was used to train and to test the
+noise-type classifier whose weights are stored in models/yamnet.bin (header entry "testa": 10 classes x 2048 inputs, plus biases).
+
+ESC-50: Dataset for Environmental Sound Classification. Karol J. Piczak. Proceedings of the 23rd ACM International Conference
+on Multimedia, 2015. https://github.com/karolpiczak/ESC-50
+
+The dataset is distributed under the Creative Commons Attribution-NonCommercial 3.0 license
+(http://creativecommons.org/licenses/by-nc/3.0/). Its clips come from freesound.org; the attribution of every clip is in the
+LICENSE file of the dataset repository.
+
+Because the training data is licensed for non-commercial use, treat the classifier weights as non-commercial too:
+fine for a free, personal app; retrain on other data before any commercial use.
+
+How the classifier was trained: logistic regression on the mean and the maximum of the YAMNet embeddings of 9 consecutive
+windows (about 5 seconds), 12,560 examples made from 1,400 ESC-50 recordings of 35 classes, replayed at low levels and mixed
+with ESC-50 recordings of engines, aircraft, trains, wind and rain. See README.md, section "Prove fatte".

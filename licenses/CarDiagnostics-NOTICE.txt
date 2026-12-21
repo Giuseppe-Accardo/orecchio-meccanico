@@ -1,0 +1,20 @@
+Car Diagnostics Dataset
+=======================
+
+Nothing from this dataset is included in this app: no audio and no annotations. It was used to train and to test the fault
+classifier whose weights are stored in models/yamnet.bin (header entry "guasti": 9 classes x 2048 inputs, plus biases).
+
+Car Diagnostics Dataset, by Malak Ragaie, Kaggle: https://www.kaggle.com/datasets/malakragaie/car-diagnostics-dataset
+Version 1. The dataset page states that the recordings were collected from pond5.com and youtube.com. The license is
+listed as "Unknown".
+
+Because the license is not stated and the sources are third-party videos and stock sounds, treat the fault classifier
+weights as suitable only for a free, personal app; do not use them commercially.
+
+How the classifier was trained: logistic regression on the mean and the maximum of the YAMNet embeddings of 2 consecutive
+windows (1.5 s), on the 949 single-fault recordings plus 2 copies of each mixed with ESC-50 recordings of engines, wind,
+rain, trains and aircraft. See README.md, section "Modello dei guasti (versione 1.3)".
+
+Since version 1.4 the model file also holds a novelty detector built from the same 949 recordings (header entry "novita"):
+a whitened 32-dimension PCA of their YAMNet features and the 949 projected points. See README.md, section "Auto elettrica e
+rilevatore (versione 1.4)".
