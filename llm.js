@@ -6,10 +6,18 @@
    Le percentuali non le decide mai il modello. */
 import * as webllm from "./vendor/web-llm-0.2.89.js"; // il numero di versione è nel nome: il file non cambia mai sotto lo stesso nome
 
+// Dalla 1.5.1: modelli piccoli del 2026. pensa: i Qwen 3.5 di norma "ragionano" prima di rispondere;
+// sul telefono è troppo lento, quindi il ragionamento viene spento (enable_thinking: false).
 export const MODELLI = [
-  { key: "llama1b", nome: "Llama 3.2 · 1B", peso: "circa 0,7 GB", f16: "Llama-3.2-1B-Instruct-q4f16_1-MLC", f32: "Llama-3.2-1B-Instruct-q4f32_1-MLC" },
-  { key: "qwen15", nome: "Qwen 2.5 · 1.5B", peso: "circa 1,1 GB", f16: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", f32: "Qwen2.5-1.5B-Instruct-q4f32_1-MLC" }
+  { key: "qwen35_2b", nome: "Qwen 3.5 · 2B", peso: "circa 2,2 GB", f16: "Qwen3.5-2B-q4f16_1-MLC", f32: "Qwen3.5-2B-q4f32_1-MLC", pensa: true },
+  { key: "gemma4_e2b", nome: "Gemma 4 · E2B", peso: "circa 3,4 GB", f16: "gemma-4-E2B-it-q4f16_1-MLC", f32: "gemma-4-E2B-it-q4f32_1-MLC", pensa: false },
+  { key: "qwen35_08b", nome: "Qwen 3.5 · 0.8B", peso: "circa 1,6 GB", f16: "Qwen3.5-0.8B-q4f16_1-MLC", f32: "Qwen3.5-0.8B-q4f32_1-MLC", pensa: true }
 ];
+// Opzioni in più per la richiesta: spegne il ragionamento sui modelli che lo hanno.
+function extra(engine) {
+  const id = engine && engine._orecchioId, m = MODELLI.find((x) => x.f16 === id || x.f32 === id);
+  return m && m.pensa ? { extra_body: { enable_thinking: false } } : {};
+}
 
 // C'è WebGPU? E i numeri a 16 bit, che dimezzano la memoria?
 export async function supporto() {
@@ -36,9 +44,11 @@ export async function rimuovi(modelId) {
 // Scarica (la prima volta) e carica il modello. onProgress(frazione 0..1, testo).
 export async function carica(modelId, onProgress) {
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* facoltativo */ }
-  return await webllm.CreateMLCEngine(modelId, {
+  const engine = await webllm.CreateMLCEngine(modelId, {
     initProgressCallback: (r) => { if (onProgress) onProgress(typeof r.progress === "number" ? r.progress : 0, r.text || ""); }
   });
+  engine._orecchioId = modelId;
+  return engine;
 }
 
 export async function scarica(engine) {
@@ -89,7 +99,8 @@ export async function leggi(engine, testo, veh) {
       { role: "user", content: istruzioni + "\n\nDescrizione: «" + String(testo).slice(0, 900) + "»" }
     ],
     temperature: 0, max_tokens: 260,
-    response_format: { type: "json_object", schema: JSON.stringify(schema) }
+    response_format: { type: "json_object", schema: JSON.stringify(schema) },
+    ...extra(engine)
   });
   let j = {};
   try { j = JSON.parse(out.choices[0].message.content || "{}"); } catch (e) { j = {}; }
@@ -107,7 +118,8 @@ export async function spiega(engine, riepilogo, onTesto) {
       { role: "system", content: "Sei un meccanico esperto che parla a una persona non del mestiere, in italiano semplice. Usa SOLO i dati che ricevi: non cambiare le percentuali, non aggiungere cause nuove, non dare istruzioni per smontare pezzi. Scrivi al massimo 6 frasi brevi, senza elenchi." },
       { role: "user", content: "Questi sono i risultati di una stima fatta da un programma:\n\n" + riepilogo + "\n\nSpiega in parole semplici: quale causa è la più probabile e perché, che cosa la distingue dalla seconda, e qual è la prossima cosa da controllare. Ricorda che è una stima." }
     ],
-    temperature: 0.3, max_tokens: 320, stream: true
+    temperature: 0.3, max_tokens: 320, stream: true,
+    ...extra(engine)
   });
   let txt = "";
   for await (const pezzo of stream) {

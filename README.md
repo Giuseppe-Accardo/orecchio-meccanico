@@ -9,7 +9,8 @@ Funziona sul telefono, anche senza rete. Nessun abbonamento, nessuna chiave, nes
 2. **Ascolto con un modello addestrato** (`yamnet.js` + `models/yamnet.bin`). Ha due parti. La prima è YAMNet, una rete neurale di Google addestrata su oltre un milione e mezzo di spezzoni audio a riconoscere 521 tipi di suono: qui trasforma ogni secondo di registrazione in un'"impronta" di 1024 numeri e dice se ci sono voce, musica o silenzio. La seconda, dalla versione 1.2, è un classificatore **addestrato apposta per quest'app**: legge le impronte e dice che *tipo* di rumore c'è fra nove (ticchettio, colpo, cigolio, stridio, fischio, ronzio, rombo, fruscio, sferragliamento) più "altro" (voci, versi, suonerie). Ha imparato da 12.560 esempi ricavati da registrazioni reali (ESC-50) rese difficili apposta: volume basso, come in un abitacolo, e rumore di veicolo sotto. Prima di ascoltare porta ogni registrazione allo stesso livello, così il giudizio non dipende da quanto forte ha registrato il telefono. Tutto gira sul telefono (3,9 MB, nessuna libreria). Non conosce i guasti.
 3. **I due ascolti insieme** (`kb.js`, funzione `daAscolto`). Il classificatore propone un tipo solo sopra una soglia di probabilità, e l'indizio pesa quanto quella fascia si è dimostrata affidabile nelle prove; pesa di più se le misure del punto 1 indicano lo stesso tipo. Se sente solo il rumore normale di un veicolo, oppure voci, non propone niente e l'app chiede a te. Quello che scegli tu vale sempre di più.
 4. **Stima delle cause** (`kb.js`, regole scritte a mano). Una base di 53 guasti tipici (auto termiche, ibride, elettriche, moto, scooter) e un classificatore bayesiano: ogni causa ha una frequenza di partenza e, per ogni indizio (tipo di suono, zona, sterzando, frenando, con la velocità...), la probabilità di osservarlo. Le domande proposte sono quelle che riducono di più l'incertezza.
-5. **IA sul telefono, facoltativa** (`llm.js` + `vendor/web-llm-0.2.89.js`). Un modello linguistico piccolo, scaricato una volta, che legge la descrizione scritta e spiega il risultato a parole. Le percentuali restano quelle del punto 4. Richiede WebGPU: se il telefono non lo ha, l'app lo dice e continua senza.
+5. **IA sul telefono, facoltativa** (`llm.js` + `vendor/web-llm-0.2.89.js`). Un modello linguistico piccolo, scaricato una volta, che legge la descrizione scritta e spiega il risultato a parole. Le percentuali restano quelle del punto 4. Richiede WebGPU: se il telefono non lo ha, l'app lo dice e continua senza. Dalla 1.5.1 i modelli sono Qwen 3.5 2B (consigliato), Gemma 4 E2B e Qwen 3.5 0.8B.
+6. **Registro** (dalla 1.5.1). In fondo alla pagina, la scheda *Registro* mostra in ordine che cosa fa l'app: misure sul suono, risposta di YAMNet con tempi e probabilità, come il suono diventa un indizio, parole chiave lette nella descrizione, indizi usati con la loro fonte, percentuali delle cause e quanto ogni indizio ha spinto la prima, uso dell'IA (modello, tempi, che cosa ha letto). Resta solo in memoria; *Copia* lo mette negli appunti.
 
 Il classificatore riconosce il *tipo* di rumore, non il guasto. Per riconoscere i guasti dal suono servirebbero centinaia di registrazioni etichettate per ogni guasto, e gli archivi pubblici che ho trovato sono piccoli o non scaricabili da dove l'app è stata costruita (OtoMobile: 65 registrazioni ad accesso ristretto; Car Diagnostics Dataset: 949 file, solo motore e freni). Perciò la causa esce dalle tue risposte e dalle regole del punto 4, che ho scritto a mano da conoscenza generale di meccanica. Sono stime ragionate, non una perizia.
 
@@ -177,6 +178,19 @@ Due registrazioni sono poche, ma vanno nella direzione opposta a ESC-50: il pass
 
 Sono il passo prima di rifare il confronto delle basi su suoni d'auto veri.
 
+## Versione 1.5.1: registro e modelli dell'IA aggiornati
+
+- **Registro**: nuova scheda in fondo alla pagina, descritta al punto 6 di «Come funziona». Prova: `pwa-tests/log_test.py` (15 controlli).
+- **IA sul telefono**: Llama 3.2 1B e Qwen 2.5 1.5B sostituiti da tre modelli del 2026 già presenti nella libreria WebLLM 0.2.89:
+
+  | Modello | Memoria richiesta | Note |
+  | --- | --- | --- |
+  | Qwen 3.5 2B | circa 2,2 GB | predefinito |
+  | Gemma 4 E2B | circa 3,4 GB | il più preciso, al limite per telefoni con 8 GB |
+  | Qwen 3.5 0.8B | circa 1,6 GB | leggero |
+
+  Sui Qwen 3.5 il «ragionamento» prima della risposta è spento (`enable_thinking: false`): sul telefono lo renderebbe troppo lento. Prova senza scaricare i modelli: `pwa-tests/llm_modelli_test.mjs` (8 controlli). Velocità e qualità reali vanno misurate sul telefono.
+
 ## Pubblicarla (serve una sola volta)
 
 Basta un qualunque spazio web statico **in HTTPS** (microfono e funzionamento senza rete lo richiedono). Con GitHub Pages:
@@ -190,7 +204,7 @@ Basta un qualunque spazio web statico **in HTTPS** (microfono e funzionamento se
 - **Android (Chrome):** apri l'indirizzo e tocca *Installa l'app* (oppure menu ⋮ → *Aggiungi a schermata Home*).
 - **iPhone (Safari):** apri l'indirizzo, tocca *Condividi*, poi *Aggiungi alla schermata Home*.
 
-La prima apertura scarica i file (circa 4,3 MB, quasi tutti del modello YAMNet); da lì in poi parte anche senza rete. La libreria dell'IA (6,8 MB) e il modello (0,7–1,1 GB) si scaricano solo se attivi la scheda *IA sul telefono*.
+La prima apertura scarica i file (circa 4,3 MB, quasi tutti del modello YAMNet); da lì in poi parte anche senza rete. La libreria dell'IA (6,8 MB) e il modello (1,6–3,4 GB di memoria, secondo il modello scelto) si scaricano solo se attivi la scheda *IA sul telefono*.
 
 ## Aggiornarla
 

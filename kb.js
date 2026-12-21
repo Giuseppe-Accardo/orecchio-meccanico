@@ -489,6 +489,13 @@
   // ---------- spiegazioni: quali prove spingono a favore o contro una causa ----------
   function spiega(c, veh, ev, post) {
     if (c.altro) return { pro: [], contro: [] };
+    var items = voci(c, veh, ev);
+    var pro = items.filter(function (i) { return i.lr >= 1.5; }).sort(function (a, b) { return b.lr - a.lr; }).slice(0, 3).map(function (i) { return i.si; });
+    var contro = items.filter(function (i) { return i.lr <= 0.6; }).sort(function (a, b) { return a.lr - b.lr; }).slice(0, 3).map(function (i) { return i.no; });
+    return { pro: pro, contro: contro };
+  }
+  // Per ogni indizio: quanto rende la causa più (lr > 1) o meno (lr < 1) probabile rispetto alla media delle altre.
+  function voci(c, veh, ev) {
     var zids = zoneDi(veh).map(function (z) { return z.id; }), items = [];
     // riferimento: media delle altre cause pesata sulla probabilità a priori
     var others = causeDi(veh), totP = others.reduce(function (s, o) { return s + o.p; }, 0);
@@ -519,9 +526,14 @@
       var lr = e.v ? p / m : (1 - p) / (1 - m), txt = e.v ? FEAT[fid].si : FEAT[fid].no;
       items.push({ lr: lr, si: txt, no: txt });
     });
-    var pro = items.filter(function (i) { return i.lr >= 1.5; }).sort(function (a, b) { return b.lr - a.lr; }).slice(0, 3).map(function (i) { return i.si; });
-    var contro = items.filter(function (i) { return i.lr <= 0.6; }).sort(function (a, b) { return a.lr - b.lr; }).slice(0, 3).map(function (i) { return i.no; });
-    return { pro: pro, contro: contro };
+    return items;
+  }
+  // Per il registro dell'app (1.5.1): i fattori di ogni indizio per una causa, dal più influente.
+  function contributi(veh, ev, id) {
+    var c = CAUSE.filter(function (x) { return x.id === id; })[0];
+    if (!c || c.altro) return [];
+    return voci(c, veh, normEv(ev)).map(function (i) { return { lr: i.lr, testo: i.lr >= 1 ? i.si : i.no }; })
+      .sort(function (a, b) { return Math.abs(Math.log(b.lr)) - Math.abs(Math.log(a.lr)); });
   }
 
   // ---------- famiglie: somma delle probabilità delle cause di ciascuna famiglia ----------
@@ -827,6 +839,6 @@
   }
 
   var api = { ANDAMENTI: ANDAMENTI, FAMIGLIE: FAMIGLIE, andamentoDa: andamentoDa, famiglie: famiglie, TIPI: TIPI, ZONE: ZONE, VEICOLI: VEICOLI, FEAT: FEAT, CAUSE: CAUSE, zoneDi: zoneDi, causeDi: causeDi, okVeicolo: okVeicolo, isMoto: isMoto,
-    diagnosi: diagnosi, domande: domande, daMisure: daMisure, daAscolto: daAscolto, fonde: fonde, tipoScelto: tipoScelto, leggiDescrizione: leggiDescrizione, riepilogo: riepilogo, fraseTecnico: fraseTecnico, probGuasti: probGuasti, fiduciaNovita: fiduciaNovita, testoGuasti: testoGuasti, GUASTI: GUASTI, version: "1.5.0" };
+    diagnosi: diagnosi, domande: domande, daMisure: daMisure, daAscolto: daAscolto, fonde: fonde, tipoScelto: tipoScelto, leggiDescrizione: leggiDescrizione, riepilogo: riepilogo, fraseTecnico: fraseTecnico, probGuasti: probGuasti, fiduciaNovita: fiduciaNovita, testoGuasti: testoGuasti, GUASTI: GUASTI, contributi: contributi, version: "1.5.1" };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.KB = api;
 })(typeof self !== "undefined" ? self : this);

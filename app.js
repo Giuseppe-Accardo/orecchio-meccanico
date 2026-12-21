@@ -10,6 +10,21 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; return n; };
 const itNum = (x, d = 0) => Number(x).toLocaleString("it-IT", { maximumFractionDigits: d });
 const fmtHz = f => f >= 1000 ? itNum(f / 1000, 1) + " kHz" : itNum(f) + " Hz";
+
+// ---------- registro (1.5.1): che cosa fa l'app, passo per passo. Solo in memoria, per chi vuole capire. ----------
+const REG = [], REG_MAX = 400, REG_CAT = { avvio: "AVVIO", audio: "AUDIO", misure: "MISURE", modello: "MODELLO", fusione: "FUSIONE", testo: "TESTO", indizi: "INDIZI", cause: "CAUSE", ia: "IA", archivio: "ARCHIVIO" };
+const pc = x => Math.round(x * 100) + "%";
+const fatt = lr => lr >= 1 ? "×" + itNum(lr, 1) : "÷" + itNum(1 / lr, 1);
+const oraIt = t => t.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function log(cat, testo) { REG.push({ t: new Date(), cat, testo }); if (REG.length > REG_MAX) REG.shift(); renderLog(); }
+function renderLog() {
+  const ol = document.getElementById("log"); if (!ol) return;
+  document.getElementById("log-n").textContent = REG.length;
+  if (!document.getElementById("log-box").open) return;
+  ol.replaceChildren.apply(ol, REG.map(r => { const li = el("li"); li.appendChild(el("time", "", oraIt(r.t))); li.appendChild(el("b", "", REG_CAT[r.cat] || r.cat)); li.appendChild(document.createTextNode(r.testo)); return li; }));
+  ol.scrollTop = ol.scrollHeight;
+}
+const testoLog = () => REG.map(r => oraIt(r.t) + " [" + (REG_CAT[r.cat] || r.cat) + "] " + r.testo).join("\n");
 const REC_MAX = 45, FILE_MAX = 90, FS = 32000, STORE = "orecchio-stato-1", STORE_AI = "orecchio-ia-1", STORE_INST = "orecchio-install-1";
 const GROUP_COLORS = ["#FF7A33", "#4DD0E1", "#B197FC", "#A9E34B"], EL_COLOR = "#8D99A6", NOISE_COLOR = "#5F6E7D";
 // Da dove viene una risposta: u = l'hai toccata tu, t = letta nel testo, ia = proposta dall'IA. Vince sempre la tua.
@@ -81,7 +96,15 @@ function merge(parsed, src) {
   if (parsed.tipo && nomeTipo(parsed.tipo) && can(S.tipo)) S.tipo = { id: parsed.tipo, src };
   if (parsed.zona && can(S.zona)) S.zona = { id: parsed.zona, src };
 }
-function rileggi() { merge(KB.leggiDescrizione(S.descrizione, S.veh), "t"); }
+let firmaTesto = "";
+function rileggi() {
+  const parsed = KB.leggiDescrizione(S.descrizione, S.veh); merge(parsed, "t");
+  const voci = Object.keys(parsed.f || {}).filter(f => KB.FEAT[f]).map(f => parsed.f[f] ? KB.FEAT[f].si : KB.FEAT[f].no);
+  if (parsed.tipo && nomeTipo(parsed.tipo)) voci.unshift("tipo: " + nomeTipo(parsed.tipo).toLowerCase());
+  if (parsed.zona) voci.push("zona: " + nomeZona(parsed.zona).toLowerCase());
+  const firma = S.descrizione.trim() ? voci.join(" · ") || "-" : "";
+  if (firma !== firmaTesto) { firmaTesto = firma; if (firma) log("testo", "Cerco parole chiave nella descrizione (regole fisse, nessuna IA): " + (voci.length ? voci.join("; ") + ". Le caselle corrispondenti si accendono «dal testo»." : "nessuna parola chiave riconosciuta.")); }
+}
 // Le caselle che hai spento a mano restano spente finché non riscrivi la descrizione.
 function unstick() {
   Object.keys(S.quando).forEach(k => { if (S.quando[k].v === null) delete S.quando[k]; });
@@ -163,10 +186,41 @@ function renderFamiglie() {
 }
 function riga(etichetta, testo) { const p = el("p"); p.appendChild(el("b", "", etichetta)); p.appendChild(document.createTextNode(testo)); return p; }
 function risposta(fid, v) { S.quando[fid] = { v, src: "u" }; delete S.saltate[fid]; update(); }
+const SRC_LOG = { u: "scelto da te", t: "letto nel testo", ia: "proposto dall'IA" };
+let firmaLog = "";
+function logIndizi(ev, d, qs) {
+  const veh = KB.VEICOLI.find(v => v.id === S.veh), L = [];
+  L.push("veicolo: " + (veh ? veh.n : S.veh).toLowerCase() + " (" + KB.causeDi(S.veh).length + " cause possibili)");
+  if (S.tipo && S.tipo.id) L.push("tipo: " + nomeTipo(S.tipo.id).toLowerCase() + " (" + (SRC_LOG[S.tipo.src] || "scelto") + ")");
+  else if (ev.tipo && S.audio && S.audio.suggerito) L.push("tipo: " + nomeTipo(S.audio.suggerito).toLowerCase() + " (dal suono" + (typeof S.audio.fiducia === "number" ? ", peso " + pc(S.audio.fiducia) : "") + ")");
+  if (ev.zona) L.push("zona: " + nomeZona(ev.zona).toLowerCase() + " (" + (SRC_LOG[S.zona && S.zona.src] || "scelta") + ")");
+  if (ev.andamento) { const b = Object.keys(ev.andamento).sort((x, y) => ev.andamento[y] - ev.andamento[x])[0], a = KB.ANDAMENTI.find(q => q.id === b); L.push("andamento: " + (a ? a.n : b) + " (dal suono)"); }
+  const deboli = [];
+  Object.keys(ev.f).forEach(fid => {
+    const F = KB.FEAT[fid], e = ev.f[fid]; if (!F) return;
+    if (fid === "a_regolare" && ev.andamento) return;
+    if (fid !== "a_regolare" && e.w < 1) { deboli.push((F.chip || fid).toLowerCase()); return; }
+    L.push((e.v ? F.si : F.no) + " (" + (fid === "a_regolare" ? "dal suono" : SRC_LOG[S.quando[fid] && S.quando[fid].src] || "risposta") + ")");
+  });
+  if (deboli.length) L.push("caselle lasciate spente, contano come un «no» debole: " + deboli.join(", "));
+  const g = KB.probGuasti(S.veh, ev);
+  if (g) L.push("modello dei guasti usato: " + g.classi.map(c => [c, g.p[c]]).sort((x, y) => y[1] - x[1]).slice(0, 2).map(x => (KB.GUASTI.nomi[x[0]] || x[0]) + " " + pc(x[1])).join(", "));
+  else if (ev.guasti) L.push("modello dei guasti calcolato ma non usato (dalle caselle non si capisce se è frenata, minimo o avviamento)");
+  const top = d.cause.filter(c => c.id !== "altro").slice(0, 4).map(c => c.nome + " " + c.prob + "%");
+  const altro = d.cause.find(c => c.id === "altro");
+  const contr = d.cause[0] && d.cause[0].id !== "altro" ? KB.contributi(S.veh, ev, d.cause[0].id).filter(i => i.lr >= 1.15 || i.lr <= 0.87).slice(0, 6).map(i => i.testo + " " + fatt(i.lr)) : [];
+  const dom = qs.length ? qs[0].testo : "";
+  const firma = L.join("|") + "#" + top.join("|") + "#" + dom;
+  if (firma === firmaLog) return; firmaLog = firma;
+  log("indizi", "Indizi usati: " + L.join("; ") + ".");
+  log("cause", "Ogni causa parte dalla sua frequenza; ogni indizio la moltiplica per quanto è tipico di lei rispetto alle altre; poi tutto viene riportato a 100%. Risultato: " + top.join(", ") + (altro ? ", altre " + altro.prob + "%" : "") + ". Affidabilità " + d.fiducia + " (" + d.prove + " indizi)."
+    + (contr.length ? " Perché «" + d.cause[0].nome + "» è in testa: " + contr.join("; ") + "." : "")
+    + (dom ? " Prossima domanda proposta (quella che separa meglio le cause in testa): «" + dom + "»" : ""));
+}
 function renderResults() {
   const ev = buildEv(), ok = haProve(ev);
   $("sec-cause").hidden = $("sec-officina").hidden = !ok;
-  if (!ok) { lastDiag = lastEv = null; $("sec-domande").hidden = true; $("sec-ai").hidden = true; return; }
+  if (!ok) { lastDiag = lastEv = null; $("sec-domande").hidden = true; $("sec-ai").hidden = true; if (firmaLog !== "vuoto") { firmaLog = "vuoto"; log("indizi", "Nessun indizio ancora: servono una registrazione, un tipo di rumore o una risposta. Finché non ce ne sono, non calcolo le cause."); } return; }
   const d = KB.diagnosi(S.veh, ev); lastDiag = d; lastEv = ev;
 
   fill($("tape"), d.cause.filter(c => c.prob >= 1).map((c, i) => {
@@ -197,6 +251,7 @@ function renderResults() {
   $("urg").className = "urg " + d.urgenza.livello; $("urg-t").textContent = URG_TITOLO[d.urgenza.livello]; $("urg-x").textContent = d.urgenza.testo;
 
   const qs = KB.domande(S.veh, ev, 12).filter(q => !S.saltate[q.id] && !ev.nascoste[q.id]).slice(0, 3);
+  try { logIndizi(ev, d, qs); } catch (e) { /* il registro non deve mai fermare l'app */ }
   // Le risposte date alle domande (quelle senza casella qui sopra) restano visibili e si possono togliere.
   const date = Object.keys(S.quando).filter(fid => applicabile(fid) && !KB.FEAT[fid].chip && S.quando[fid].v !== null && S.quando[fid].src === "u");
   const salt = Object.keys(S.saltate).filter(k => k === "zona" || applicabile(k));
@@ -290,6 +345,19 @@ function analyzeSamples(samples, sampleRate) {
 }
 
 let pcm = null, audioBuf = null; // l'audio dell'ultima analisi, solo in memoria
+function logAnalisi(res, m, a, ms) {
+  const gr = (m.eventi && m.eventi.gruppi) || [];
+  log("misure", "Regole sul suono (spettrogramma, colpi, ritmo, note stabili): " + (m.firma && m.firma.testo ? m.firma.testo.replace(/\.\s*$/, "") : "nessun suono caratteristico") + ". "
+    + (gr.length ? "Gruppi di eventi: " + gr.slice(0, 4).map(g => fmtHz(g.frequenza_hz) + ", " + g.eventi + " eventi" + (g.probabile_segnale_elettronico ? " (bip elettronico: scartato)" : g.possibile_disturbo ? " (possibile disturbo: scartato)" : "")).join("; ") + "." : "Nessun gruppo di colpi."));
+  const y = res.ascolto;
+  if (!y || !y.tipi) { log("modello", "Il modello YAMNet non è disponibile su questo dispositivo: uso solo le regole."); }
+  else {
+    const tipi = Object.keys(y.tipi).sort((p, q) => y.tipi[q] - y.tipi[p]).slice(0, 3).map(t => (nomeTipo(t) || t).toLowerCase() + " " + pc(y.tipi[t]));
+    log("modello", "YAMNet + classificatore del tipo (rete neurale sul telefono, non un'IA che scrive): " + y.finestre + " finestre in " + itNum(y.ms) + " ms. Livello " + itNum(y.livello_db, 1) + " dBFS, alzato di " + itNum(y.guadagno_db, 1) + " dB per confrontarlo con gli esempi. Tipi più probabili: " + tipi.join(", ") + "; non meccanico (voci, versi) " + pc(y.altro || 0) + "." + (y.debole ? " Registrazione molto debole." : ""));
+    if (typeof y.novita === "number") log("modello", "Rilevatore «non somiglia ai guasti che conosco»: punteggio " + itNum(y.novita, 2) + ". Serve a decidere quanto fidarsi del modello dei guasti.");
+  }
+  log("fusione", (a.modello || "Nessuna indicazione dal suono.") + (a.andamento ? " Andamento nel tempo: " + Object.keys(a.andamento).sort((p, q) => a.andamento[q] - a.andamento[p]).slice(0, 1).map(k => (KB.ANDAMENTI.find(z => z.id === k) || {}).n || k)[0] + "." : "") + " Tempo totale dell'analisi: " + itNum(ms / 1000, 1) + " s.");
+}
 async function elabora(x, sr, decoded) {
   stopPlay(); busy(true); prog(0.05); recStatus("Analizzo il suono…");
   try {
@@ -299,9 +367,12 @@ async function elabora(x, sr, decoded) {
     pcm = { x, sr }; audioBuf = decoded || null;
     let y = x, fs = sr;
     if (sr !== FS) { try { y = await resample(x, sr, FS); fs = FS; } catch (e) { y = x; fs = sr; } }
+    log("audio", "Ricevuti " + itNum(x.length / sr, 1) + " s di audio a " + itNum(sr) + " Hz" + (fs !== sr ? ", ricampionati a " + itNum(fs) + " Hz" : "") + ". L'analisi gira sul telefono, l'audio non esce.");
     prog(0.15);
+    const t0 = performance.now();
     const res = await analyzeSamples(y, fs), m = res.misure, a = KB.daAscolto(m, res.ascolto || null), sp = res.spettrogramma;
-    S.audio = { tipo: a.tipo, suggerito: a.suggerito, regolare: a.regolare, sicuro: a.sicuro, incerto: !!a.incerto, firma: (m.firma && m.firma.testo) || "", modello: a.modello || "", avvisi: a.avvisi || [],
+    try { logAnalisi(res, m, a, performance.now() - t0); } catch (e) { /* il registro non deve mai fermare l'app */ }
+    S.audio = { tipo: a.tipo, suggerito: a.suggerito, regolare: a.regolare, sicuro: a.sicuro, incerto: !!a.incerto, fiducia: typeof a.fiducia === "number" ? a.fiducia : null, firma: (m.firma && m.firma.testo) || "", modello: a.modello || "", avvisi: a.avvisi || [],
       andamento: a.andamento || null, guasti: (res.ascolto && res.ascolto.guasti) || null, novita: res.ascolto && typeof res.ascolto.novita === "number" ? res.ascolto.novita : null };
     S.spet = { w: sp.w, h: sp.h, fmin: sp.fmin, fmax: sp.fmax, dur: sp.dur, b64: b64enc(sp.data) };
     S.impronta = res.ascolto && res.ascolto.impronta ? Array.from(res.ascolto.impronta, v => Math.round(v * 10000) / 10000) : null;
@@ -317,6 +388,7 @@ async function elabora(x, sr, decoded) {
     renderAudio(); update();
   } catch (e) {
     const k = e && e.message;
+    log("audio", "Analisi non riuscita: " + (k === "silenzio" ? "nessun suono dal microfono" : k === "corta" ? "registrazione troppo breve" : String(k || e)) + ".");
     recStatus(k === "silenzio" ? "Non è arrivato alcun suono dal microfono. Controlla il permesso e riprova."
       : k === "corta" ? "Registrazione troppo breve: servono almeno 2 o 3 secondi."
         : "Non riesco ad analizzare questo audio. Prova a registrare di nuovo o con un altro file.", true);
@@ -514,8 +586,8 @@ function pwa() {
 
 // ---------- IA sul telefono (facoltativa) ----------
 // Stessi modelli elencati in llm.js: qui solo i nomi, per mostrarli senza caricare la libreria (6,8 MB).
-const AI_MODELLI = [{ key: "llama1b", nome: "Llama 3.2 · 1B", peso: "circa 0,7 GB" }, { key: "qwen15", nome: "Qwen 2.5 · 1.5B", peso: "circa 1,1 GB" }];
-const AI = { on: false, key: "llama1b", mod: null, engine: null, engineId: null, sup: null, busy: false };
+const AI_MODELLI = [{ key: "qwen35_2b", nome: "Qwen 3.5 · 2B", peso: "circa 2,2 GB · consigliato" }, { key: "gemma4_e2b", nome: "Gemma 4 · E2B", peso: "circa 3,4 GB · più preciso, più pesante" }, { key: "qwen35_08b", nome: "Qwen 3.5 · 0.8B", peso: "circa 1,6 GB · leggero" }];
+const AI = { on: false, key: "qwen35_2b", mod: null, engine: null, engineId: null, sup: null, busy: false };
 function aiPrefs(write) {
   try {
     if (write) localStorage.setItem(STORE_AI, JSON.stringify({ on: AI.on, key: AI.key }));
@@ -527,7 +599,7 @@ function aiProg(p) { const bar = $("ai-prog"); bar.hidden = p === null; if (p !=
 function renderAI() {
   fill($("ai-models"), AI_MODELLI.map(m => chip(m.nome, m.key === AI.key, "ai:" + m.key, async () => {
     if (AI.busy || m.key === AI.key) return;
-    AI.key = m.key; AI.on = false; aiPrefs(true);
+    AI.key = m.key; AI.on = false; aiPrefs(true); log("ia", "Scelto il modello " + m.nome + ".");
     if (AI.engine && AI.mod) { const e = AI.engine; AI.engine = null; AI.engineId = null; AI.mod.scarica(e); }
     renderAI(); update();
   }, { src: m.peso })));
@@ -538,12 +610,14 @@ function renderAI() {
 }
 async function aiEngine(onP) {
   if (!AI.mod) AI.mod = await import("./llm.js");
-  if (!AI.sup) AI.sup = await AI.mod.supporto();
+  if (!AI.sup) { AI.sup = await AI.mod.supporto(); log("ia", "Controllo WebGPU: " + (AI.sup.ok ? "disponibile" + (AI.sup.f16 ? ", con numeri a 16 bit (meno memoria)." : ", solo numeri a 32 bit (più memoria).") : "non disponibile. " + AI.sup.motivo)); }
   if (!AI.sup.ok) { const e = new Error(AI.sup.motivo); e.motivo = AI.sup.motivo; throw e; }
   const id = AI.mod.idModello(AI.key, AI.sup.f16);
   if (AI.engine && AI.engineId === id) return AI.engine;
   if (AI.engine) { await AI.mod.scarica(AI.engine); AI.engine = null; }
+  const t0 = performance.now(); log("ia", "Carico il modello " + id + " (la prima volta lo scarica, poi lo prende dalla memoria del telefono).");
   AI.engine = await AI.mod.carica(id, onP); AI.engineId = id;
+  log("ia", "Modello pronto in " + itNum((performance.now() - t0) / 1000, 1) + " s.");
   return AI.engine;
 }
 const aiErr = e => "Non sono riuscito a usare l'IA" + (e && e.motivo ? ": " + e.motivo : navigator.onLine === false ? ": per il primo scaricamento serve la rete." : ". Può mancare memoria o rete.") + " L'app continua con il motore a regole.";
@@ -554,7 +628,7 @@ async function aiRun(statusFn, job) {
     const engine = await aiEngine((p, t) => { aiProg(p); aiStatus((p < 1 ? "Preparo il modello: " + Math.round(p * 100) + "%" : "Modello pronto.") + (/cache/i.test(t || "") ? " (dalla memoria del telefono)" : "")); });
     aiProg(null);
     await job(engine);
-  } catch (e) { aiProg(null); AI.busy = false; renderAI(); aiStatus(aiErr(e), true); statusFn(aiErr(e), true); return false; }
+  } catch (e) { aiProg(null); AI.busy = false; renderAI(); aiStatus(aiErr(e), true); statusFn(aiErr(e), true); log("ia", "Errore: " + (e && (e.motivo || e.message) || e) + ". Continuo senza IA."); return false; }
   finally { AI.busy = false; $("ai-read").disabled = $("ai-explain").disabled = false; }
   renderAI(); return true;
 }
@@ -586,7 +660,13 @@ function aiWire() {
     const testo = S.descrizione.trim();
     if (testo.length < 8) { setRead("Scrivi prima una descrizione.", true); return; }
     setRead("Leggo la descrizione…");
-    const ok = await aiRun(setRead, async engine => { const parsed = await AI.mod.leggi(engine, testo, S.veh); merge(parsed, "ia"); });
+    const ok = await aiRun(setRead, async engine => {
+      log("ia", "Chiedo all'IA di leggere la descrizione. Può rispondere solo sì, no o «non detto» per ogni casella, più tipo e zona: niente percentuali.");
+      const t0 = performance.now(), parsed = await AI.mod.leggi(engine, testo, S.veh); merge(parsed, "ia");
+      const voci = Object.keys(parsed.f).map(f => KB.FEAT[f] ? (parsed.f[f] ? KB.FEAT[f].si : KB.FEAT[f].no) : f);
+      if (parsed.tipo) voci.unshift("tipo: " + nomeTipo(parsed.tipo).toLowerCase()); if (parsed.zona) voci.push("zona: " + nomeZona(parsed.zona).toLowerCase());
+      log("ia", "L'IA ha letto in " + itNum((performance.now() - t0) / 1000, 1) + " s: " + (voci.length ? voci.join("; ") : "niente di utile") + ". Le sue proposte valgono meno delle tue scelte e del testo.");
+    });
     if (ok) { setRead("Fatto: controlla le caselle accese."); update(); }
   });
   $("ai-explain").addEventListener("click", async () => {
@@ -594,7 +674,9 @@ function aiWire() {
     setExp("Scrivo…"); const sig = S.firmaDiag;
     const ok = await aiRun(setExp, async engine => {
       $("ai-text").textContent = "";
-      const txt = await AI.mod.spiega(engine, aiRiepilogo(), t => { $("ai-text").textContent = t; });
+      log("ia", "Chiedo all'IA di spiegare a parole il risultato già calcolato (non può cambiare le percentuali).");
+      const t0 = performance.now(), txt = await AI.mod.spiega(engine, aiRiepilogo(), t => { $("ai-text").textContent = t; });
+      const sec = (performance.now() - t0) / 1000; log("ia", "Spiegazione scritta in " + itNum(sec, 1) + " s (" + txt.split(/\s+/).filter(Boolean).length + " parole, circa " + itNum(txt.length / 4 / Math.max(sec, 0.1), 1) + " token al secondo).");
       if (S.firmaDiag === sig) S.spiegazione = txt;
     });
     if (ok) { setExp(""); update(); }
@@ -680,10 +762,13 @@ function renderArchivio() {
   $("arch-esporta").disabled = $("arch-svuota").disabled = !ESEMPI.length;
 }
 // "Somiglia a...": solo un'indicazione, non entra nelle percentuali (la soglia non è tarata su guasti veri).
+let firmaSom = "";
 function renderSomiglia() {
   const n = $("somiglia"); if (!n) return;
   const v = S.impronta && ESEMPI.length ? Archivio.vicini(S.impronta, ESEMPI, 2).filter(x => x.sim >= Archivio.SOGLIA) : [];
   n.hidden = !v.length;
+  const fs = v.map(x => x.esempio.id + x.sim.toFixed(2)).join(",");
+  if (fs !== firmaSom) { firmaSom = fs; if (v.length) log("archivio", "Confronto con gli esempi salvati: il più simile è «" + nomeEsempio(v[0].esempio) + "» (somiglianza " + itNum(v[0].sim, 2) + "). Solo un'indicazione: non entra nelle percentuali."); }
   n.textContent = v.length ? "Somiglia " + v.map(x => "all'esempio del " + dataBreve(x.esempio.data) + " (" + nomeEsempio(x.esempio).toLowerCase() + (x.esempio.confermata ? ", confermato" : "") + ", somiglianza " + x.sim.toFixed(2).replace(".", ",") + ")").join(" e ") + ". È un'indicazione: non entra nelle percentuali." : "";
 }
 function pcm16b64(x) { const u = new Int16Array(x.length); for (let i = 0; i < x.length; i++) u[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767))); return b64enc(new Uint8Array(u.buffer)); }
@@ -699,7 +784,7 @@ function archWire() {
     const e = Archivio.nuovoEsempio({ veicolo: S.veh, causa: id, nome_causa: c ? c.n : "", famiglia: f ? f.id : null, confermata: $("arch-conf").checked,
       tipo: S.audio && S.audio.suggerito, andamento: S.audio && S.audio.andamento, zona: S.zona && S.zona.id, risposte, impronta: S.impronta,
       durata_s: pcm ? Math.round(pcm.x.length / pcm.sr * 10) / 10 : null, audio, versione_app: KB.version });
-    try { await Archivio.salva(e); $("arch-salva-ok").textContent = "Salvato."; } catch (er) { $("arch-salva-ok").textContent = "Non riesco a salvare: memoria piena o non disponibile."; }
+    try { await Archivio.salva(e); $("arch-salva-ok").textContent = "Salvato."; log("archivio", "Salvato l'esempio «" + nomeEsempio(e) + "»" + (e.confermata ? ", confermato da un meccanico" : "") + (audio ? ", con l'audio" : ", solo l'impronta del suono") + "."); } catch (er) { $("arch-salva-ok").textContent = "Non riesco a salvare: memoria piena o non disponibile."; }
     setTimeout(() => { $("arch-salva-ok").textContent = ""; }, 2500); archCarica();
   });
   $("arch-esporta").addEventListener("click", () => {
@@ -719,13 +804,28 @@ function archWire() {
   });
 }
 
+function logWire() {
+  const box = document.getElementById("log-box"); if (!box) return;
+  box.addEventListener("toggle", renderLog);
+  document.getElementById("log-copia").addEventListener("click", async () => {
+    const t = testoLog(), st = document.getElementById("log-stato");
+    try { await navigator.clipboard.writeText(t); st.textContent = "Copiato."; }
+    catch (e) { const a = el("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); st.textContent = "Copiato."; } catch (er) { st.textContent = "Non riesco a copiare."; } a.remove(); }
+    setTimeout(() => { st.textContent = ""; }, 2500);
+  });
+  document.getElementById("log-svuota").addEventListener("click", () => { REG.length = 0; firmaLog = ""; firmaTesto = ""; renderLog(); });
+}
 let avviata = false;
 function start(d) {
   if (avviata) return; avviata = true;
   if (d && typeof d === "object" && KB.VEICOLI.some(v => v.id === d.veh)) S = Object.assign(blank(), d); else load();
   aiPrefs(false);
   $("ver").textContent = KB.version; $("descrizione").value = S.descrizione;
-  wire(); aiWire(); archWire(); renderAI(); renderAudio(); update(); pwa(); archCarica();
+  log("avvio", "Orecchio meccanico " + KB.version + ". Base di " + KB.CAUSE.length + " cause e " + KB.TIPI.length + " tipi di rumore. Le cause si calcolano con una tabella scritta a mano e la regola di Bayes: nessuna IA in questo calcolo.");
+  log("avvio", "IA sul telefono: " + (AI.on ? "attiva (" + (AI_MODELLI.find(m => m.key === AI.key) || {}).nome + "), usata solo se tocchi «Leggi» o «Spiega»" : "spenta") + (navigator.gpu ? "." : "; questo browser non ha WebGPU, quindi non può girare.")
+    + " Senza rete: " + (navigator.serviceWorker && navigator.serviceWorker.controller ? "sì, i file sono già sul telefono." : "non ancora (prima apertura)."));
+  if (S.audio) log("avvio", "Ho ripreso la registrazione e le risposte della volta scorsa.");
+  wire(); aiWire(); archWire(); logWire(); renderAI(); renderAudio(); update(); pwa(); archCarica();
 }
 // Dentro Claude la pagina viene ricaricata a ogni nuova versione: lì lo stato passa anche da claude.hot. Altrove questo oggetto non esiste.
 const hot = window.claude && window.claude.hot;

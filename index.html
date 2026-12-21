@@ -132,6 +132,11 @@ background:var(--ink);color:var(--paper);border:0;border-radius:6px;padding:10px
 .dock b{font:700 28px/1 var(--display);font-variant-numeric:tabular-nums}
 .dock::after{content:"↓";font:500 16px/1 var(--mono);opacity:.7}
 footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;max-width:64ch}
+#log-box summary{cursor:pointer;font-weight:600}
+.log{font:12px/1.45 var(--mono);max-height:440px;overflow:auto;background:#101820;color:#E7EDF3;border-radius:4px;padding:8px 10px;list-style:none;margin:8px 0 0}
+.log li{padding:3px 0;border-bottom:1px solid #1D2A36;white-space:pre-wrap;word-break:break-word}
+.log time{color:#7F93A6;margin-right:6px}
+.log b{color:#F5A15C;font-weight:600;margin-right:6px}
 </style>
 </head>
 <body>
@@ -247,6 +252,13 @@ footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);paddin
   <div class="chips" id="ai-models" role="group" aria-label="Modello"></div>
   <div class="actions"><button class="btn" id="ai-on" type="button">Scarica e attiva</button><button class="btn" id="ai-off" type="button" hidden>Rimuovi dal telefono</button><span class="status" id="ai-status" role="status" aria-live="polite"></span></div>
   <div class="prog" id="ai-prog" hidden><i></i></div>
+</section>
+
+<section class="card" id="card-log" aria-label="Registro">
+  <div class="step"><span class="n">+</span><h2>Registro</h2><small>cosa sta facendo l'app</small></div>
+  <p class="hint">Ogni passo, in ordine: che cosa ha misurato nel suono, che cosa ha detto il modello, quali indizi usa e quanto pesa ciascuno, se e come usa l'IA. Resta solo in questa pagina: chiudendola si cancella.</p>
+  <details id="log-box"><summary>Mostra il registro (<span id="log-n">0</span> righe)</summary><ol class="log" id="log"></ol></details>
+  <div class="actions"><button class="btn" id="log-copia" type="button">Copia</button><button class="btn" id="log-svuota" type="button">Svuota</button><span class="status" id="log-stato" role="status" aria-live="polite"></span></div>
 </section>
 
 <footer>Le percentuali sono stime calcolate su una base di guasti tipici e sulle tue risposte, non una perizia. Su freni, sterzo, ruote e airbag non rimandare un controllo e non smontare da solo. Versione <span id="ver"></span>.</footer>
