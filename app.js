@@ -158,9 +158,11 @@ function renderDescHint() {
   Object.keys(S.quando).forEach(fid => { const q = S.quando[fid]; if (q.src !== "u" && applicabile(fid) && q.v !== null) parts.push(q.v ? KB.FEAT[fid].si : KB.FEAT[fid].no); });
   if (S.tipo && S.tipo.id && S.tipo.src !== "u") parts.push(nomeTipo(S.tipo.id).toLowerCase());
   if (S.zona && S.zona.id && S.zona.src !== "u") parts.push("zona " + nomeZona(S.zona.id).toLowerCase());
-  $("desc-hint").textContent = parts.length ? "Ho capito: " + parts.join(" · ") + ". Se sbaglio, correggi toccando le caselle sopra."
-    : S.descrizione.trim().length > 12 ? "Non ho riconosciuto condizioni precise: usa le caselle sopra."
-      : "Scrivi liberamente: le condizioni che riconosco si accendono da sole qui sopra.";
+  $("desc-hint").textContent = parts.length ? "Ho capito: " + parts.join(" · ") + ". Se sbaglio, correggi nelle caselle qui sotto."
+    : S.descrizione.trim().length > 12 ? "Non ho riconosciuto condizioni precise: scegli dalle caselle qui sotto."
+      : "Scrivi come parli: capisco da solo quando succede.";
+  const n = Object.keys(S.quando).filter(k => applicabile(k) && S.quando[k].v !== null).length + (S.tipo && S.tipo.id ? 1 : 0) + (S.zona && S.zona.id ? 1 : 0);
+  $("caselle-n").textContent = n ? n + (n === 1 ? " scelta" : " scelte") : "";
 }
 
 // ---------- risultati ----------
@@ -186,6 +188,63 @@ function renderFamiglie() {
 }
 function riga(etichetta, testo) { const p = el("p"); p.appendChild(el("b", "", etichetta)); p.appendChild(document.createTextNode(testo)); return p; }
 function risposta(fid, v) { S.quando[fid] = { v, src: "u" }; delete S.saltate[fid]; update(); }
+// ---------- "Come ci sono arrivato" (1.6): chi ha fatto cosa e il calcolo un indizio alla volta ----------
+let tutteCause = false, causaCalc = null; const causeAperte = new Set();
+const FONTE = { u: ["f-tu", "tu"], t: ["f-testo", "dal testo"], ia: ["f-ia", "IA"], suono: ["f-suono", "suono"], calc: ["f-calc", ""] };
+// Le caselle accese dall'IA, e la stessa stima rifatta senza di esse: è l'effetto vero dell'IA sulle percentuali.
+function vociIA() {
+  const L = Object.keys(S.quando).filter(k => S.quando[k].src === "ia" && S.quando[k].v !== null && applicabile(k)).map(k => S.quando[k].v ? KB.FEAT[k].si : KB.FEAT[k].no);
+  if (S.tipo && S.tipo.src === "ia" && S.tipo.id) L.push("rumore: " + nomeTipo(S.tipo.id).toLowerCase());
+  if (S.zona && S.zona.src === "ia" && S.zona.id) L.push("zona: " + nomeZona(S.zona.id).toLowerCase());
+  return L;
+}
+function senzaIA(id) {
+  const vero = S;
+  try {
+    S = Object.assign({}, vero, { quando: Object.assign({}, vero.quando) }); dropSrc("ia");
+    const x = KB.percorso(S.veh, buildEv(), id); return Math.round(x[x.length - 1].p * 100);
+  } finally { S = vero; }
+}
+function apriIA() { $("card-ai").open = true; $("card-ai").scrollIntoView({ behavior: "smooth", block: "start" }); }
+function renderCome(ev, d) {
+  const vere = d.cause.filter(c => c.id !== "altro").slice(0, 3);
+  $("sec-come").hidden = !vere.length; if (!vere.length) return;
+  const c = vere.find(x => x.id === causaCalc) || vere[0];
+  const chi = (fonte, titolo, testo) => { const li = el("li", FONTE[fonte][0]); li.appendChild(el("b", "", titolo)); li.appendChild(el("p", "", testo)); return li; };
+  const A = S.audio, usatoSuono = !!(A && A.sicuro && A.suggerito), corretto = S.tipo && S.tipo.id;
+  const orecchio = chi("suono", "1. L'orecchio: IA che ascolta", !A ? "Non ha lavorato: manca una registrazione."
+    : !usatoSuono ? "Ha ascoltato, ma non è sicura del tipo di rumore: su questo non la uso."
+      : "Ha sentito: " + nomeTipo(A.suggerito).toLowerCase() + (typeof A.prob === "number" ? ", sicura al " + pc(A.prob) : "") + "." + (corretto ? " Conta però il tipo indicato da te o dal racconto: " + nomeTipo(corretto).toLowerCase() + "." : ""));
+  const iaV = vociIA(); let tIA;
+  if (iaV.length) { const s0 = senzaIA(c.id); tIA = "Dal racconto ha capito: " + iaV.join("; ") + ". Effetto su «" + c.nome + "»: " + s0 + "% senza IA, " + c.prob + "% con l'IA."; }
+  else if (!AI.on) tIA = "Spenta. Al suo posto cerco parole note nel racconto, come «freno» o «buche».";
+  else if (S.iaLetto) tIA = "Ha letto il racconto, ma non ha aggiunto niente a quello che sapevo già.";
+  else tIA = "Accesa, ma non ancora usata per i dati. Scrivi il racconto e tocca «Fai leggere all'IA».";
+  const lettrice = chi("ia", "2. La lettrice: IA che capisce le frasi", tIA);
+  if (!AI.on && navigator.gpu && !INCORNICIATA) { const b = el("button", "btn", "Attiva l'IA"); b.type = "button"; b.dataset.k = "ia-apri"; b.addEventListener("click", apriIA); lettrice.appendChild(b); }
+  const conto = chi("calc", "3. Il calcolo: nessuna IA", "Confronta gli indizi con le schede di " + KB.causeDi(S.veh).length + " guasti e dà le percentuali. A parità di indizi il risultato è sempre lo stesso.");
+  fill($("chi"), [orecchio, lettrice, conto]);
+
+  fill($("calc-cause"), vere.map(x => chip(x.nome, x.id === c.id, "calc:" + x.id, () => { causaCalc = x.id; update(); })));
+  const passi = KB.percorso(S.veh, ev, c.id), srcDi = o => o && FONTE[o.src] ? o.src : "u";
+  const migliore = o => Object.keys(o).sort((a, b) => o[b] - o[a])[0];
+  const righe = passi.map((q, i) => {
+    let t = "", f = "calc";
+    if (q.k === "inizio") t = "Partenza: quanto è comune questo guasto";
+    else if (q.k === "tipo") { t = "Rumore: " + nomeTipo(S.tipo && S.tipo.id ? S.tipo.id : A.suggerito).toLowerCase(); f = S.tipo && S.tipo.id ? srcDi(S.tipo) : "suono"; }
+    else if (q.k === "andamento") { t = "Andamento: " + (KB.ANDAMENTI.find(z => z.id === migliore(ev.andamento)) || {}).n; f = "suono"; }
+    else if (q.k === "zona") { t = "Zona: " + nomeZona(ev.zona).toLowerCase(); f = srcDi(S.zona); }
+    else if (q.k === "f") { t = q.v ? KB.FEAT[q.fid].si : KB.FEAT[q.fid].no; t = t.charAt(0).toUpperCase() + t.slice(1); f = q.fid === "a_regolare" ? "suono" : srcDi(S.quando[q.fid]); }
+    else if (q.k === "spente") t = "Caselle lasciate spente: valgono un «no» leggero";
+    else if (q.k === "guasti") { t = "Il suono confrontato con guasti registrati"; f = "suono"; }
+    const ultimo = i === passi.length - 1, val = ultimo ? c.prob : Math.round(q.p * 100), prima = i ? Math.round(passi[i - 1].p * 100) : val, delta = val - prima;
+    const li = el("li", FONTE[f][0] + (ultimo ? " fine" : "")), sp = el("span", "", t); if (FONTE[f][1]) sp.appendChild(el("small", "", FONTE[f][1])); li.appendChild(sp);
+    const b = el("b"); if (i) b.appendChild(el("em", delta > 0 ? "su" : delta < 0 ? "giu" : "", delta > 0 ? "+" + delta : delta < 0 ? "−" + -delta : "=")); b.appendChild(document.createTextNode(val + "%")); li.appendChild(b);
+    const bar = el("i"); bar.style.setProperty("--w", val + "%"); li.appendChild(bar); return li;
+  });
+  fill($("calc"), righe);
+  $("calc-n").textContent = "Ogni riga aggiunge un indizio e rifà la stima: la percentuale sale se l'indizio è tipico di questo guasto, scende se è più tipico di altri. L'ultima riga è il risultato finale.";
+}
 const SRC_LOG = { u: "scelto da te", t: "letto nel testo", ia: "proposto dall'IA" };
 let firmaLog = "";
 function logIndizi(ev, d, qs) {
@@ -220,7 +279,7 @@ function logIndizi(ev, d, qs) {
 function renderResults() {
   const ev = buildEv(), ok = haProve(ev);
   $("sec-cause").hidden = $("sec-officina").hidden = !ok;
-  if (!ok) { lastDiag = lastEv = null; $("sec-domande").hidden = true; $("sec-ai").hidden = true; if (firmaLog !== "vuoto") { firmaLog = "vuoto"; log("indizi", "Nessun indizio ancora: servono una registrazione, un tipo di rumore o una risposta. Finché non ce ne sono, non calcolo le cause."); } return; }
+  if (!ok) { lastDiag = lastEv = null; $("sec-domande").hidden = true; $("sec-ai").hidden = true; $("sec-come").hidden = true; if (firmaLog !== "vuoto") { firmaLog = "vuoto"; log("indizi", "Nessun indizio ancora: servono una registrazione, un tipo di rumore o una risposta. Finché non ce ne sono, non calcolo le cause."); } return; }
   const d = KB.diagnosi(S.veh, ev); lastDiag = d; lastEv = ev;
 
   fill($("tape"), d.cause.filter(c => c.prob >= 1).map((c, i) => {
@@ -232,7 +291,7 @@ function renderResults() {
   $("tape").setAttribute("aria-label", "Ripartizione: " + d.cause.map(c => c.nome + " " + c.prob + "%").join(", "));
 
   fill($("cause"), d.cause.map((c, i) => {
-    const li = el("li"); li.appendChild(el("span", "rk", String(i + 1).padStart(2, "0")));
+    const li = el("li"); li.hidden = !tutteCause && (i >= 3 || c.id === "altro"); li.appendChild(el("span", "rk", String(i + 1)));
     const head = el("div"); head.appendChild(el("h3", "", c.nome));
     if (c.gravita) head.appendChild(el("span", "tag " + c.gravita, "gravità " + c.gravita));
     li.appendChild(head);
@@ -242,15 +301,26 @@ function renderResults() {
     if (c.non_torna.length) det.appendChild(riga("Non torna", c.non_torna.join("; ")));
     if (c.verifica) det.appendChild(riga("Per capirlo", c.verifica));
     if (c.id === "altro") det.appendChild(el("p", "", "Cause meno comuni, o che questa base non conosce."));
-    if (det.childNodes.length) li.appendChild(det);
+    if (det.childNodes.length) {
+      const dd = el("details"); dd.open = causeAperte.has(c.id); dd.addEventListener("toggle", () => { if (dd.open) causeAperte.add(c.id); else causeAperte.delete(c.id); });
+      dd.appendChild(el("summary", "", c.id === "altro" ? "Che cosa vuol dire" : "Perché, e come capirlo")); dd.appendChild(det); li.appendChild(dd);
+    }
     return li;
   }));
+  const viste = d.cause.filter((c, i) => i < 3 && c.id !== "altro"), resto = 100 - viste.reduce((t, c) => t + c.prob, 0);
+  $("cause-tutte").hidden = d.cause.length <= viste.length; $("cause-tutte").textContent = tutteCause ? "Mostra solo le prime" : "Altre cause: " + resto + "% in tutto. Mostrale";
+  const c0 = d.cause[0], c1 = d.cause[1] && d.cause[1].id !== "altro" ? d.cause[1] : null, nome0 = c0.nome.toLowerCase();
+  $("verdetto").textContent = c0.id === "altro" ? "Non ho abbastanza elementi: dimmi qualcosa in più."
+    : c0.prob < 25 ? "È presto per dirlo. Per ora la più probabile è: " + nome0 + ", ma solo al " + c0.prob + "%."
+    : c1 && c0.prob - c1.prob < 10 ? "Due cause quasi alla pari: " + nome0 + " (" + c0.prob + "%) e " + c1.nome.toLowerCase() + " (" + c1.prob + "%)."
+    : (c0.prob >= 55 && d.fiducia !== "bassa" ? "Molto probabilmente: " : "La più probabile: ") + nome0 + " (" + c0.prob + "%).";
+  try { renderCome(ev, d); } catch (e) { $("sec-come").hidden = true; }
   renderFamiglie();
   const tg = KB.testoGuasti(S.veh, ev); $("guasti-audio").hidden = !tg; $("guasti-audio").textContent = tg;
   $("fiducia").textContent = "Affidabilità della stima: " + d.fiducia + " (" + d.prove + (d.prove === 1 ? " indizio" : " indizi") + ")." + (d.fiducia === "alta" ? "" : " Più indizi dai, più la classifica si stringe.");
   $("urg").className = "urg " + d.urgenza.livello; $("urg-t").textContent = URG_TITOLO[d.urgenza.livello]; $("urg-x").textContent = d.urgenza.testo;
 
-  const qs = KB.domande(S.veh, ev, 12).filter(q => !S.saltate[q.id] && !ev.nascoste[q.id]).slice(0, 3);
+  const qs = KB.domande(S.veh, ev, 12).filter(q => !S.saltate[q.id] && !ev.nascoste[q.id]).slice(0, 1); // una domanda alla volta: la più utile
   try { logIndizi(ev, d, qs); } catch (e) { /* il registro non deve mai fermare l'app */ }
   // Le risposte date alle domande (quelle senza casella qui sopra) restano visibili e si possono togliere.
   const date = Object.keys(S.quando).filter(fid => applicabile(fid) && !KB.FEAT[fid].chip && S.quando[fid].v !== null && S.quando[fid].src === "u");
@@ -372,7 +442,7 @@ async function elabora(x, sr, decoded) {
     const t0 = performance.now();
     const res = await analyzeSamples(y, fs), m = res.misure, a = KB.daAscolto(m, res.ascolto || null), sp = res.spettrogramma;
     try { logAnalisi(res, m, a, performance.now() - t0); } catch (e) { /* il registro non deve mai fermare l'app */ }
-    S.audio = { tipo: a.tipo, suggerito: a.suggerito, regolare: a.regolare, sicuro: a.sicuro, incerto: !!a.incerto, fiducia: typeof a.fiducia === "number" ? a.fiducia : null, firma: (m.firma && m.firma.testo) || "", modello: a.modello || "", avvisi: a.avvisi || [],
+    S.audio = { tipo: a.tipo, suggerito: a.suggerito, regolare: a.regolare, sicuro: a.sicuro, incerto: !!a.incerto, fiducia: typeof a.fiducia === "number" ? a.fiducia : null, prob: res.ascolto && res.ascolto.tipi && typeof res.ascolto.tipi[a.suggerito] === "number" ? res.ascolto.tipi[a.suggerito] : null, firma: (m.firma && m.firma.testo) || "", modello: a.modello || "", avvisi: a.avvisi || [],
       andamento: a.andamento || null, guasti: (res.ascolto && res.ascolto.guasti) || null, novita: res.ascolto && typeof res.ascolto.novita === "number" ? res.ascolto.novita : null };
     S.spet = { w: sp.w, h: sp.h, fmin: sp.fmin, fmax: sp.fmax, dur: sp.dur, b64: b64enc(sp.data) };
     S.impronta = res.ascolto && res.ascolto.impronta ? Array.from(res.ascolto.impronta, v => Math.round(v * 10000) / 10000) : null;
@@ -449,15 +519,19 @@ function drawScope() {
 function renderAudio() {
   buildSpecImage();
   const has = !!(S.spet && specImg);
-  $("scope-box").hidden = !has; $("firma").hidden = !(S.audio && S.audio.firma);
+  $("scope-box").hidden = !has; $("det-suono").hidden = !(has || S.audio);
+  const usa = S.audio && S.audio.sicuro && S.audio.suggerito; $("sentito").hidden = !S.audio;
+  $("sentito").textContent = usa ? "Ho sentito: " + nomeTipo(S.audio.suggerito).toLowerCase() + (S.audio.incerto ? ", ma non ne sono sicuro." : ".") : S.audio ? "Non riconosco il tipo di rumore." : "";
+  $("firma").hidden = !(S.audio && S.audio.firma);
   $("ascolto").hidden = !(S.audio && S.audio.modello); $("ascolto").textContent = S.audio && S.audio.modello ? S.audio.modello : "";
   $("play").hidden = !(pcm || audioBuf);
   if (S.audio) $("firma").textContent = S.audio.firma;
   fill($("legend"), (S.legenda || []).map(l => { const s = el("span"); const dot = el("i"); dot.style.background = l.c; s.appendChild(dot); s.appendChild(document.createTextNode(l.t)); return s; }));
   const note = (S.note || []).concat((S.audio && S.audio.avvisi) || []);
-  if (S.audio && !S.audio.sicuro) note.unshift("Dalla registrazione non riesco a dire che tipo di rumore è: scegli tu qui sotto.");
-  $("rec-hint").textContent = S.audio ? (note.length ? note.join(" ") : "Tocca lo spettrogramma per ascoltare da quel punto. Le tacche in alto sono i colpi trovati.")
+  if (S.audio && !S.audio.sicuro) note.unshift("Se puoi, scegli tu com'è nelle caselle del passo 3.");
+  $("rec-hint").textContent = S.audio ? note.join(" ")
     : HINT_REC;
+  $("rec-hint").hidden = !!S.audio && !note.length;
   if (has) requestAnimationFrame(drawScope);
 }
 
@@ -603,7 +677,7 @@ function renderAI() {
     if (AI.engine && AI.mod) { const e = AI.engine; AI.engine = null; AI.engineId = null; AI.mod.scarica(e); }
     renderAI(); update();
   }, { src: m.peso })));
-  const gpu = !!navigator.gpu;
+  const gpu = !!navigator.gpu; $("ai-stato").textContent = AI.on ? "accesa" : gpu ? "spenta" : "non disponibile qui";
   $("ai-on").hidden = AI.on; $("ai-on").disabled = AI.busy || !gpu; $("ai-off").hidden = !AI.on; $("ai-off").disabled = AI.busy;
   if (!AI.busy) aiStatus(!gpu ? "Su questo browser l'IA locale non può girare (manca WebGPU). Il resto dell'app funziona lo stesso."
     : AI.on ? "Attiva. Dopo il primo scaricamento funziona anche senza rete." : "Scarica il modello una volta sola: meglio sotto Wi-Fi.");
@@ -628,7 +702,10 @@ async function aiRun(statusFn, job) {
     const engine = await aiEngine((p, t) => { aiProg(p); aiStatus((p < 1 ? "Preparo il modello: " + Math.round(p * 100) + "%" : "Modello pronto.") + (/cache/i.test(t || "") ? " (dalla memoria del telefono)" : "")); });
     aiProg(null);
     await job(engine);
-  } catch (e) { aiProg(null); AI.busy = false; renderAI(); aiStatus(aiErr(e), true); statusFn(aiErr(e), true); log("ia", "Errore: " + (e && (e.motivo || e.message) || e) + ". Continuo senza IA."); return false; }
+  } catch (e) {
+    // Dopo un errore il motore può essere inutilizzabile (memoria finita, scheda grafica persa): lo butto, al prossimo tentativo si ricarica.
+    const rotto = AI.engine; AI.engine = null; AI.engineId = null; if (rotto && AI.mod) Promise.resolve(AI.mod.scarica(rotto)).catch(() => {});
+    aiProg(null); AI.busy = false; renderAI(); aiStatus(aiErr(e), true); statusFn(aiErr(e), true); log("ia", "Errore: " + (e && (e.motivo || e.message) || e) + ". Continuo senza IA."); return false; }
   finally { AI.busy = false; $("ai-read").disabled = $("ai-explain").disabled = false; }
   renderAI(); return true;
 }
@@ -654,7 +731,7 @@ function aiWire() {
       if (AI.engine) { await AI.mod.scarica(AI.engine); AI.engine = null; AI.engineId = null; }
       await AI.mod.rimuovi(AI.mod.idModello(AI.key, true)); await AI.mod.rimuovi(AI.mod.idModello(AI.key, false));
     } catch (e) { /* comunque disattivata */ }
-    AI.on = false; AI.busy = false; aiPrefs(true); renderAI(); update();
+    dropSrc("ia"); S.iaLetto = false; AI.on = false; AI.busy = false; aiPrefs(true); renderAI(); update();
   });
   $("ai-read").addEventListener("click", async () => {
     const testo = S.descrizione.trim();
@@ -662,12 +739,12 @@ function aiWire() {
     setRead("Leggo la descrizione…");
     const ok = await aiRun(setRead, async engine => {
       log("ia", "Chiedo all'IA di leggere la descrizione. Può rispondere solo sì, no o «non detto» per ogni casella, più tipo e zona: niente percentuali.");
-      const t0 = performance.now(), parsed = await AI.mod.leggi(engine, testo, S.veh); merge(parsed, "ia");
+      const t0 = performance.now(), parsed = await AI.mod.leggi(engine, testo, S.veh); merge(parsed, "ia"); S.iaLetto = true;
       const voci = Object.keys(parsed.f).map(f => KB.FEAT[f] ? (parsed.f[f] ? KB.FEAT[f].si : KB.FEAT[f].no) : f);
       if (parsed.tipo) voci.unshift("tipo: " + nomeTipo(parsed.tipo).toLowerCase()); if (parsed.zona) voci.push("zona: " + nomeZona(parsed.zona).toLowerCase());
       log("ia", "L'IA ha letto in " + itNum((performance.now() - t0) / 1000, 1) + " s: " + (voci.length ? voci.join("; ") : "niente di utile") + ". Le sue proposte valgono meno delle tue scelte e del testo.");
     });
-    if (ok) { setRead("Fatto: controlla le caselle accese."); update(); }
+    if (ok) { setRead("Fatto: guarda «Come ci sono arrivato»."); update(); }
   });
   $("ai-explain").addEventListener("click", async () => {
     if (!lastDiag) return;
@@ -701,10 +778,12 @@ function wire() {
     const r = $("scope").getBoundingClientRect(), t = (e.clientX - r.left - scopeGeom.pl) / scopeGeom.pw * S.spet.dur;
     startPlay(Math.max(0, Math.min(S.spet.dur - 0.05, t)));
   });
+  $("det-suono").addEventListener("toggle", drawScope); // da chiuso il grafico ha larghezza zero
+  $("cause-tutte").addEventListener("click", () => { tutteCause = !tutteCause; update(); });
   let tDesc = 0;
   $("descrizione").addEventListener("input", () => {
     S.descrizione = $("descrizione").value;
-    clearTimeout(tDesc); tDesc = setTimeout(() => { unstick(); dropSrc("ia"); rileggi(); update(); }, 350);
+    clearTimeout(tDesc); tDesc = setTimeout(() => { unstick(); dropSrc("ia"); S.iaLetto = false; rileggi(); update(); }, 350);
   });
   $("copy").addEventListener("click", async () => {
     if (!lastDiag) return;
@@ -720,7 +799,7 @@ function wire() {
   });
   $("reset").addEventListener("click", () => {
     if (rec || occupato) return;
-    stopPlay(); const veh = S.veh; S = blank(); S.veh = veh; pcm = null; audioBuf = null; specImg = null;
+    stopPlay(); const veh = S.veh; S = blank(); S.veh = veh; tutteCause = false; causaCalc = null; causeAperte.clear(); pcm = null; audioBuf = null; specImg = null;
     $("descrizione").value = ""; $("rec").textContent = "Registra"; recStatus("");
     renderAudio(); update(); window.scrollTo({ top: 0, behavior: "smooth" });
   });
@@ -822,7 +901,7 @@ function start(d) {
   aiPrefs(false);
   $("ver").textContent = KB.version; $("descrizione").value = S.descrizione;
   log("avvio", "Orecchio meccanico " + KB.version + ". Base di " + KB.CAUSE.length + " cause e " + KB.TIPI.length + " tipi di rumore. Le cause si calcolano con una tabella scritta a mano e la regola di Bayes: nessuna IA in questo calcolo.");
-  log("avvio", "IA sul telefono: " + (AI.on ? "attiva (" + (AI_MODELLI.find(m => m.key === AI.key) || {}).nome + "), usata solo se tocchi «Leggi» o «Spiega»" : "spenta") + (navigator.gpu ? "." : "; questo browser non ha WebGPU, quindi non può girare.")
+  log("avvio", "IA sul telefono: " + (AI.on ? "attiva (" + (AI_MODELLI.find(m => m.key === AI.key) || {}).nome + "), usata solo se tocchi «Fai leggere all'IA» o «Spiega»" : "spenta") + (navigator.gpu ? "." : "; questo browser non ha WebGPU, quindi non può girare.")
     + " Senza rete: " + (navigator.serviceWorker && navigator.serviceWorker.controller ? "sì, i file sono già sul telefono." : "non ancora (prima apertura)."));
   if (S.audio) log("avvio", "Ho ripreso la registrazione e le risposte della volta scorsa.");
   wire(); aiWire(); archWire(); logWire(); renderAI(); renderAudio(); update(); pwa(); archCarica();

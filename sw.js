@@ -4,7 +4,7 @@
    - A ogni nuova versione butta la memoria vecchia, ma porta con sé la libreria dell'IA già scaricata (cartella vendor/).
    - Tocca solo le richieste GET verso questo stesso sito: i download del modello di IA passano diretti.
    Per pubblicare una nuova versione: cambia VERSIONE qui sotto. */
-const VERSIONE = "1.5.1";
+const VERSIONE = "1.6.0";
 const CACHE = "orecchio-" + VERSIONE;
 const FILE = [
   "./", "index.html", "app.js", "engine.js", "yamnet.js", "models/yamnet.bin", "kb.js", "archivio.js", "llm.js", "rec-worklet.js", "manifest.webmanifest",

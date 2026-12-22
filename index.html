@@ -132,7 +132,38 @@ background:var(--ink);color:var(--paper);border:0;border-radius:6px;padding:10px
 .dock b{font:700 28px/1 var(--display);font-variant-numeric:tabular-nums}
 .dock::after{content:"↓";font:500 16px/1 var(--mono);opacity:.7}
 footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;max-width:64ch}
-#log-box summary{cursor:pointer;font-weight:600}
+summary{cursor:pointer;font-weight:600}
+.det[open]{display:flex;flex-direction:column;gap:12px}
+.det summary{padding:6px 0;font-size:15px}
+.det>*+*{margin-top:12px}
+.cont{font:500 12px/1 var(--mono);color:var(--accent)}
+.altro{display:flex;flex-direction:column;gap:10px}
+.altro details.card{display:block}
+.altro details.card>*+*{margin-top:12px}
+.altro summary{font:600 20px/1.2 var(--display);letter-spacing:.02em}
+.altro summary small{font:400 12px/1 var(--mono);color:var(--muted);margin-left:8px}
+.sentito{font:600 19px/1.3 var(--body)}
+.verdetto{font:600 20px/1.35 var(--body);max-width:60ch}
+.cause details{grid-column:2/4;font-size:15px}
+.cause details .det{padding-top:6px}
+.chi{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.chi li{border-left:4px solid var(--q,var(--line));padding-left:12px}
+.chi b{display:block;font-size:16px}
+.chi p{font-size:15px;color:var(--muted);max-width:60ch}
+.chi .btn{margin-top:8px;padding:7px 12px;font-size:14px}
+.calc{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.calc li{display:grid;grid-template-columns:1fr auto;gap:3px 12px;align-items:baseline}
+.calc li span{font-size:15px;overflow-wrap:anywhere}
+.calc li small{font:500 11px/1 var(--mono);color:var(--q,var(--muted));margin-left:6px;white-space:nowrap}
+.calc li b{font:700 21px/1 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.calc li b em{font:500 13px/1 var(--mono);margin-right:8px}
+.calc .su{color:var(--ok)}.calc .giu{color:var(--crit)}
+.calc li i{grid-column:1/3;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.calc li i::after{content:"";display:block;height:100%;width:var(--w,0);background:var(--q,var(--muted))}
+.calc li.fine{border-top:1px solid var(--line);padding-top:10px}
+.calc li.fine span{font-weight:600}
+.f-suono{--q:#1C7ED6}.f-tu{--q:var(--accent)}.f-testo{--q:#8A6A00}.f-ia{--q:#9C36B5}.f-calc{--q:var(--muted)}
+@media (prefers-color-scheme:dark){.f-suono{--q:#4DABF7}.f-testo{--q:#FCC419}.f-ia{--q:#DA77F2}}
 .log{font:12px/1.45 var(--mono);max-height:440px;overflow:auto;background:#101820;color:#E7EDF3;border-radius:4px;padding:8px 10px;list-style:none;margin:8px 0 0}
 .log li{padding:3px 0;border-bottom:1px solid #1D2A36;white-space:pre-wrap;word-break:break-word}
 .log time{color:#7F93A6;margin-right:6px}
@@ -143,19 +174,19 @@ footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);paddin
 <header class="top"><span class="brand">Orecchio meccanico</span><span class="pill" id="net" hidden>funziona senza rete</span></header>
 <main>
 <section class="intro">
-  <h1>Che rumore è, e da cosa può dipendere</h1>
-  <p>Registra il rumore, tocca quando succede e ottieni una stima delle cause per auto e moto. Tutto resta sul telefono.</p>
+  <h1>Che rumore fa?</h1>
+  <p>Tre passi e ti dico da cosa può dipendere. Tutto resta sul telefono.</p>
 </section>
 
 <div class="install" id="install" hidden><span id="install-text"></span><button class="btn" id="install-btn" type="button" hidden>Installa l'app</button></div>
 
 <section class="card" aria-label="Veicolo">
-  <div class="step"><span class="n">01</span><h2>Veicolo</h2></div>
+  <div class="step"><span class="n">1</span><h2>Che veicolo è</h2></div>
   <div class="chips" id="veicoli" role="group" aria-label="Tipo di veicolo"></div>
 </section>
 
 <section class="card" aria-label="Registrazione">
-  <div class="step"><span class="n">02</span><h2>Registrazione</h2><small>facoltativa</small></div>
+  <div class="step"><span class="n">2</span><h2>Fammelo sentire</h2><small>se puoi</small></div>
   <div class="actions">
     <button class="btn primary rec" id="rec" type="button" aria-pressed="false">Registra</button>
     <label class="btn filebtn">Carica un file<input type="file" id="file" accept="audio/*,video/*"></label>
@@ -163,76 +194,93 @@ footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);paddin
   </div>
   <div class="meter" id="meter" hidden><i></i></div>
   <div class="prog" id="prog" hidden><i></i></div>
+  <p class="sentito" id="sentito" hidden></p>
   <p class="hint" id="rec-hint">Telefono fermo e vicino al rumore, 10–30 secondi, senza parlare. Da fermo o con un passeggero che registra: mai mentre guidi.</p>
-  <div class="scope" id="scope-box" hidden>
-    <canvas id="scope" role="img" aria-label="Spettrogramma della registrazione: tempo in orizzontale, frequenza in verticale"></canvas>
-    <div class="scope-bar"><button class="btn" id="play" type="button">Ascolta</button><div class="legend" id="legend"></div></div>
-  </div>
-  <p class="firma" id="firma" hidden></p>
-  <p class="hint" id="ascolto" hidden></p>
-</section>
-
-<section class="card" aria-label="Tipo di rumore">
-  <div class="step"><span class="n">03</span><h2>Com'è il rumore</h2></div>
-  <div class="chips" id="tipi" role="group" aria-label="Tipo di rumore"></div>
-</section>
-
-<section class="card" aria-label="Quando succede">
-  <div class="step"><span class="n">04</span><h2>Quando lo fa</h2><small>anche più di uno</small></div>
-  <div class="chips" id="quando" role="group" aria-label="Quando succede"></div>
-  <span class="sub">Da dove sembra venire</span>
-  <div class="chips" id="zone" role="group" aria-label="Zona"></div>
+  <details class="det" id="det-suono" hidden><summary>Riascolta e vedi i dettagli del suono</summary>
+    <div class="scope" id="scope-box" hidden>
+      <canvas id="scope" role="img" aria-label="Spettrogramma della registrazione: tempo in orizzontale, frequenza in verticale"></canvas>
+      <div class="scope-bar"><button class="btn" id="play" type="button">Ascolta</button><div class="legend" id="legend"></div></div>
+    </div>
+    <p class="hint">Tocca il grafico per ascoltare da quel punto. Le tacche in alto sono i colpi trovati.</p>
+    <p class="hint" id="firma" hidden></p>
+    <p class="hint" id="ascolto" hidden></p>
+  </details>
 </section>
 
 <section class="card" aria-label="Descrizione">
-  <div class="step"><span class="n">05</span><h2>A parole tue</h2><small>facoltativa</small></div>
-  <textarea id="descrizione" rows="3" maxlength="1200" placeholder="es. solo quando sterzo a destra, anche da fermo. Non lo fa frenando."></textarea>
-  <p class="hint" id="desc-hint">Scrivi liberamente: le condizioni che riconosco si accendono da sole qui sopra.</p>
-  <div class="actions" id="ai-desc" hidden><button class="btn" id="ai-read" type="button">Interpreta con l'IA</button><span class="status" id="ai-read-status" role="status"></span></div>
+  <div class="step"><span class="n">3</span><h2>Racconta quando lo fa</h2></div>
+  <textarea id="descrizione" rows="3" maxlength="1200" aria-label="Descrizione del rumore" placeholder="es. fa un toc quando sterzo a destra, anche da fermo. Non lo fa frenando."></textarea>
+  <p class="hint" id="desc-hint"></p>
+  <div class="actions" id="ai-desc" hidden><button class="btn" id="ai-read" type="button">Fai leggere all'IA</button><span class="status" id="ai-read-status" role="status"></span></div>
+  <details class="det" id="det-caselle"><summary>Oppure scegli dalle caselle <span class="cont" id="caselle-n"></span></summary>
+    <span class="sub">Quando lo fa (anche più di una)</span>
+    <div class="chips" id="quando" role="group" aria-label="Quando succede"></div>
+    <span class="sub">Com'è il rumore</span>
+    <div class="chips" id="tipi" role="group" aria-label="Tipo di rumore"></div>
+    <span class="sub">Da dove sembra venire</span>
+    <div class="chips" id="zone" role="group" aria-label="Zona"></div>
+  </details>
 </section>
 
 <section class="sec" id="sec-cause" hidden>
-  <span class="eyebrow">Calcolato sul telefono</span>
-  <div class="fam" id="fam" hidden>
-    <span class="eyebrow">Dal solo suono</span>
-    <p class="fam-v" id="fam-v"></p>
-    <ul class="fam-l" id="fam-l"></ul>
-    <p class="meta" id="fam-n"></p>
-  </div>
-  <h2>Cause probabili</h2>
+  <h2>Risultato</h2>
+  <p class="verdetto" id="verdetto" aria-live="polite"></p>
+  <div class="urg" id="urg"><b id="urg-t"></b><span id="urg-x"></span></div>
   <div class="tape" id="tape" role="img" aria-label="Ripartizione delle probabilità tra le cause"></div>
   <ol class="cause" id="cause"></ol>
-  <p class="hint" id="guasti-audio" hidden></p>
+  <button class="btn" id="cause-tutte" type="button" hidden></button>
   <p class="hint" id="somiglia" hidden></p>
-  <p class="meta" id="fiducia" aria-live="polite"></p>
-  <div class="urg" id="urg"><b id="urg-t"></b><span id="urg-x"></span></div>
 </section>
 
-<section class="sec" id="sec-domande" hidden>
-  <span class="eyebrow">Per restringere</span>
-  <h2>Prove e domande</h2>
-  <p class="hint">Rispondi a memoria, oppure prova solo da fermo o con qualcuno che guida al posto tuo.</p>
+<section class="card" id="sec-domande" aria-label="Domanda" hidden>
+  <div class="step"><span class="n">?</span><h2>Aiutami a restringere</h2></div>
   <div class="qs" id="qs"></div>
+  <p class="hint">Rispondi a memoria, oppure prova solo da fermo o con qualcuno che guida al posto tuo.</p>
   <div id="risposte-box" hidden><span class="sub">Hai risposto</span><div class="chips" id="risposte" style="margin-top:8px"></div></div>
 </section>
 
-<section class="sec" id="sec-ai" hidden>
-  <span class="eyebrow">Scritto dall'IA sul telefono</span>
-  <h2>In parole semplici</h2>
+<section class="card" id="sec-come" aria-label="Come ci sono arrivato" hidden>
+  <div class="step"><span class="n">=</span><h2>Come ci sono arrivato</h2></div>
+  <span class="sub">Chi ha fatto cosa</span>
+  <ul class="chi" id="chi"></ul>
+  <span class="sub">Il calcolo, un indizio alla volta</span>
+  <div class="chips" id="calc-cause" role="group" aria-label="Causa di cui vedere il calcolo"></div>
+  <ol class="calc" id="calc"></ol>
+  <p class="hint" id="calc-n"></p>
+  <details class="det"><summary>Altri dettagli</summary>
+    <p class="meta" id="fiducia"></p>
+    <p class="hint" id="guasti-audio" hidden></p>
+    <div class="fam" id="fam" hidden>
+      <span class="eyebrow">Dal solo suono</span>
+      <p class="fam-v" id="fam-v"></p>
+      <ul class="fam-l" id="fam-l"></ul>
+      <p class="meta" id="fam-n"></p>
+    </div>
+  </details>
+</section>
+
+<section class="card" id="sec-ai" aria-label="Spiegazione dell'IA" hidden>
+  <div class="step"><span class="n">IA</span><h2>In parole semplici</h2></div>
   <p class="quote" id="ai-text"></p>
   <div class="actions"><button class="btn" id="ai-explain" type="button">Spiega di nuovo</button><span class="status" id="ai-explain-status" role="status"></span></div>
 </section>
 
-<section class="sec" id="sec-officina" hidden>
-  <span class="eyebrow">Pronto da usare</span>
-  <h2>Da dire al tecnico</h2>
+<section class="card" id="sec-officina" aria-label="Da dire al meccanico" hidden>
+  <div class="step"><span class="n">!</span><h2>Da dire al meccanico</h2></div>
   <p class="quote" id="officina"></p>
   <div class="actions"><button class="btn" id="copy" type="button">Copia il riepilogo</button><button class="btn" id="share" type="button" hidden>Condividi</button><button class="btn" id="reset" type="button">Nuovo caso</button><span class="status" id="copy-ok" role="status"></span></div>
 </section>
 
-<section class="card" id="card-arch" aria-label="Archivio degli esempi">
-  <div class="step"><span class="n">+</span><h2>Archivio degli esempi</h2><small>resta sul telefono</small></div>
-  <p class="hint">Quando sai che cos'era il rumore, meglio se te l'ha confermato l'officina, salvalo qui. Le registrazioni nuove vengono confrontate con quelle salvate, e il file esportato serve ad addestrare i modelli futuri con diagnosi vere.</p>
+<section class="altro" aria-label="Altro">
+<span class="eyebrow">Altro</span>
+<details class="card" id="card-ai"><summary>IA sul telefono <small id="ai-stato"></small></summary>
+  <p class="hint">Un'IA che capisce le frasi, scaricata una volta e poi usata senza rete. Legge il tuo racconto e spiega il risultato. Non decide le percentuali.</p>
+  <div class="chips" id="ai-models" role="group" aria-label="Modello"></div>
+  <div class="actions"><button class="btn" id="ai-on" type="button">Scarica e attiva</button><button class="btn" id="ai-off" type="button" hidden>Rimuovi dal telefono</button><span class="status" id="ai-status" role="status" aria-live="polite"></span></div>
+  <div class="prog" id="ai-prog" hidden><i></i></div>
+</details>
+<details class="card" id="card-arch"><summary>Salva la diagnosi dell'officina</summary>
+  <p class="hint">Quando sai che cos'era il rumore, salvalo qui. Le registrazioni nuove vengono confrontate con quelle salvate, e il file esportato serve a migliorare l'app.</p>
   <div id="arch-nuovo" hidden>
     <label class="sub" for="arch-causa">Che cos'era</label>
     <select id="arch-causa"></select>
@@ -244,21 +292,12 @@ footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);paddin
   <p class="meta" id="arch-conta"></p>
   <ul class="arch-l" id="arch-l"></ul>
   <div class="actions"><button class="btn" id="arch-esporta" type="button">Esporta</button><label class="btn" for="arch-file">Importa</label><input type="file" id="arch-file" accept="application/json,.json" hidden><button class="btn" id="arch-svuota" type="button">Cancella tutto</button><span class="status" id="arch-stato" role="status" aria-live="polite"></span></div>
-</section>
-
-<section class="card" id="card-ai" aria-label="IA sul telefono">
-  <div class="step"><span class="n">+</span><h2>IA sul telefono</h2><small>sperimentale</small></div>
-  <p class="hint">Un modello linguistico scaricato una volta e poi usato senza rete. Legge la descrizione e scrive una spiegazione; le percentuali restano quelle del motore a regole.</p>
-  <div class="chips" id="ai-models" role="group" aria-label="Modello"></div>
-  <div class="actions"><button class="btn" id="ai-on" type="button">Scarica e attiva</button><button class="btn" id="ai-off" type="button" hidden>Rimuovi dal telefono</button><span class="status" id="ai-status" role="status" aria-live="polite"></span></div>
-  <div class="prog" id="ai-prog" hidden><i></i></div>
-</section>
-
-<section class="card" id="card-log" aria-label="Registro">
-  <div class="step"><span class="n">+</span><h2>Registro</h2><small>cosa sta facendo l'app</small></div>
-  <p class="hint">Ogni passo, in ordine: che cosa ha misurato nel suono, che cosa ha detto il modello, quali indizi usa e quanto pesa ciascuno, se e come usa l'IA. Resta solo in questa pagina: chiudendola si cancella.</p>
-  <details id="log-box"><summary>Mostra il registro (<span id="log-n">0</span> righe)</summary><ol class="log" id="log"></ol></details>
+</details>
+<section id="card-log" aria-label="Registro"><details class="card" id="log-box"><summary>Registro tecnico <small><span id="log-n">0</span> righe</small></summary>
+  <p class="hint">Ogni passo con l'orario, per chi vuole controllare. Si cancella chiudendo la pagina.</p>
+  <ol class="log" id="log"></ol>
   <div class="actions"><button class="btn" id="log-copia" type="button">Copia</button><button class="btn" id="log-svuota" type="button">Svuota</button><span class="status" id="log-stato" role="status" aria-live="polite"></span></div>
+</details></section>
 </section>
 
 <footer>Le percentuali sono stime calcolate su una base di guasti tipici e sulle tue risposte, non una perizia. Su freni, sterzo, ruote e airbag non rimandare un controllo e non smontare da solo. Versione <span id="ver"></span>.</footer>

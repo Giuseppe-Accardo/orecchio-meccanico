@@ -178,6 +178,15 @@ Due registrazioni sono poche, ma vanno nella direzione opposta a ESC-50: il pass
 
 Sono il passo prima di rifare il confronto delle basi su suoni d'auto veri.
 
+## Versione 1.6.0: pagina più semplice, calcolo in vista
+
+- **Tre passi**: veicolo, registrazione, racconto. Le caselle, il grafico del suono, l'IA, l'archivio e il registro sono in riquadri chiusi.
+- **Risultato breve**: una frase, le prime tre cause (le altre si aprono con un tasto che ne dice il peso totale) e una sola domanda alla volta.
+- **«Come ci sono arrivato»**: dice che cosa hanno fatto l'IA che ascolta, l'IA che legge e il calcolo. Se l'IA che legge ha aggiunto indizi, mostra la percentuale rifatta senza di essi.
+- **Il calcolo, un indizio alla volta** (`KB.percorso`): ogni riga è la stima vera con gli indizi messi fin lì, con la fonte (tu, testo, suono, IA). L'ordine cambia i valori intermedi, non il risultato.
+- **Correzione**: se l'IA va in errore, il motore viene scartato e al tentativo dopo si ricarica.
+- Il metodo di stima non è cambiato. Prove nuove: `ui_test.py` (14 controlli), `percorso_test.js` (12).
+
 ## Versione 1.5.1: registro e modelli dell'IA aggiornati
 
 - **Registro**: nuova scheda in fondo alla pagina, descritta al punto 6 di «Come funziona». Prova: `pwa-tests/log_test.py` (15 controlli).

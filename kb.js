@@ -560,6 +560,27 @@
     if (ev.andamento && f.a_regolare) { f = Object.assign({}, f); delete f.a_regolare; }
     return { tipo: ev.tipo || null, zona: ev.zona || null, andamento: ev.andamento || null, f: f, guasti: ev.guasti || null, novita: typeof ev.novita === "number" ? ev.novita : null };
   }
+  // Il calcolo passo per passo (1.6): la probabilità di una causa ricalcolata aggiungendo un indizio alla volta.
+  // Ogni valore è una stima vera fatta con gli indizi messi fin lì, e l'ultimo è quello finale. L'ordine cambia i valori intermedi, non il finale.
+  function percorso(veh, ev, id) {
+    ev = normEv(ev);
+    var cur = { tipo: null, zona: null, andamento: null, f: {}, guasti: null, novita: null }, passi = [];
+    function segna(k, fid) {
+      var x = posterior(veh, cur).filter(function (q) { return q.c.id === id; })[0];
+      if (x) passi.push({ k: k, fid: fid || null, v: fid ? ev.f[fid].v : null, p: x.p });
+    }
+    segna("inizio");
+    if (ev.tipo) { cur.tipo = ev.tipo; segna("tipo"); }
+    if (ev.andamento) { cur.andamento = ev.andamento; segna("andamento"); }
+    if (ev.zona) { cur.zona = ev.zona; segna("zona"); }
+    var ids = Object.keys(ev.f).filter(function (k) { return ev.f[k] && FEAT[k]; });
+    function debole(k) { return ev.f[k].w !== undefined && ev.f[k].w < 0.6; }
+    ids.filter(function (k) { return !debole(k); }).forEach(function (k) { cur.f[k] = ev.f[k]; segna("f", k); });
+    var deb = ids.filter(debole);
+    if (deb.length) { deb.forEach(function (k) { cur.f[k] = ev.f[k]; }); segna("spente"); }
+    if (probGuasti(veh, ev)) { cur.guasti = ev.guasti; cur.novita = ev.novita; segna("guasti"); }
+    return passi;
+  }
   function diagnosi(veh, ev) {
     ev = normEv(ev);
     var post = posterior(veh, ev).sort(function (a, b) { return b.p - a.p; });
@@ -839,6 +860,6 @@
   }
 
   var api = { ANDAMENTI: ANDAMENTI, FAMIGLIE: FAMIGLIE, andamentoDa: andamentoDa, famiglie: famiglie, TIPI: TIPI, ZONE: ZONE, VEICOLI: VEICOLI, FEAT: FEAT, CAUSE: CAUSE, zoneDi: zoneDi, causeDi: causeDi, okVeicolo: okVeicolo, isMoto: isMoto,
-    diagnosi: diagnosi, domande: domande, daMisure: daMisure, daAscolto: daAscolto, fonde: fonde, tipoScelto: tipoScelto, leggiDescrizione: leggiDescrizione, riepilogo: riepilogo, fraseTecnico: fraseTecnico, probGuasti: probGuasti, fiduciaNovita: fiduciaNovita, testoGuasti: testoGuasti, GUASTI: GUASTI, contributi: contributi, version: "1.5.1" };
+    diagnosi: diagnosi, domande: domande, daMisure: daMisure, daAscolto: daAscolto, fonde: fonde, tipoScelto: tipoScelto, leggiDescrizione: leggiDescrizione, riepilogo: riepilogo, fraseTecnico: fraseTecnico, probGuasti: probGuasti, fiduciaNovita: fiduciaNovita, testoGuasti: testoGuasti, GUASTI: GUASTI, contributi: contributi, percorso: percorso, version: "1.6.0" };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.KB = api;
 })(typeof self !== "undefined" ? self : this);
